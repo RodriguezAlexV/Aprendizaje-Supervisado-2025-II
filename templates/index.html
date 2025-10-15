@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análisis de Datos FINESI-UNAP</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark shadow">
+        <div class="container">
+            <a class="navbar-brand" href="{{ url_for('index') }}">ML Préstamos 📊</a>
+            <span class="navbar-text text-light">
+                Facultad de Ingeniería Estadística e Informática UNA - PUNO
+            </span>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <div class="jumbotron-custom text-center">
+            <h1 class="display-4 text-primary">Análisis de Riesgo Crediticio</h1>
+            <p class="lead">Regresión Logística</p>
+            <p class="lead">©2025 Alex Rodriguez</p>
+            <hr class="my-4">
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                <div class="alert alert-{{ category }}" role="alert">
+                    {{ message }}
+                </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="card p-4 section-card">
+            <h2 class="card-title text-center mb-4 text-primary">Cargar Datos</h2>
+            <form method="POST" enctype="multipart/form-data" action="{{ url_for('index') }}">
+                <div class="mb-3">
+                    <label for="file" class="form-label">Selecciona tu Archivo CSV</label>
+                    <input type="file" class="form-control" id="file" name="file" accept=".csv" required>
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-primary btn-lg">Entrenar y Evaluar Modelo</button>
+                </div>
+            </form>
+        </div>
+
+        {% if step == 'results' %}
+        <h2 class="text-center mb-4 text-secondary">Análisis y Resultados del Modelo</h2>
+        
+        <div class="card section-card">
+            <div class="card-header-custom">Análisis Exploratorio de Datos (EDA)</div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h4>Distribución de TARJET</h4>
+                        <img src="data:image/png;base64,{{ eda_plots.target_distribution }}" class="chart-img" alt="Distribución de la Variable Objetivo">
+                    </div>
+                    <div class="col-md-6">
+                        <h4>Monto de Crédito por TARGET</h4>
+                        {% if eda_plots.monto_boxplot %}
+                            <img src="data:image/png;base64,{{ eda_plots.monto_boxplot }}" class="chart-img" alt="Boxplot Monto vs Target">
+                        {% else %}
+                            <p class="text-danger">Gráfico Monto vs Target no disponible. Columna no encontrada o faltan datos.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card section-card">
+            <div class="card-header-custom bg-success">Métricas de Evaluación (Test Set)</div>
+            <div class="card-body">
+                <div class="row text-center">
+                    {% for name, value in metrics.items() %}
+                        {% if name != 'Confusion Matrix' %}
+                            <div class="col-md-3">
+                                <div class="metric-box">
+                                    <h4>{{ name }}</h4>
+                                    <p class="text-success">{{ '%.4f' | format(value) }}</p>
+                                </div>
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                    <div class="col-md-3">
+                        <div class="metric-box">
+                            <h4>CV AUC (5-fold)</h4>
+                            <p class="text-info">{{ '%.4f' | format(cv_auc_mean) }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <h5 class="mt-4 text-danger">Matriz de Confusión e Interpretación</h5>
+                {% set cm = metrics['Confusion Matrix'] %}
+                <div class="row mt-3">
+                    <div class="col-md-6">
+                        <table class="table table-bordered table-sm">
+                            <thead class="bg-light">
+                                <tr><th>Predicción ↓ \ Real →</th><th>0 (Rechazado)</th><th>1 (Aprobado)</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><th>0 (Rechazado)</th><td>{{ cm[0][0] }} (TN)</td><td>{{ cm[0][1] }} (FN)</td></tr>
+                                <tr><th>1 (Aprobado)</th><td>{{ cm[1][0] }} (FP)</td><td>{{ cm[1][1] }} (TP)</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <ul class="list-group">
+                            <li class="list-group-item list-group-item-action list-group-item-success">TP (Acierto Aprobado): {{ interpretation['True Positives (TP)'] }}</li>
+                            <li class="list-group-item list-group-item-action list-group-item-success">TN (Acierto Rechazado): {{ interpretation['True Negatives (TN)'] }}</li>
+                            <li class="list-group-item list-group-item-action list-group-item-danger">FP (Error Tipo I - Costoso): {{ interpretation['False Positives (FP)'] }}</li>
+                            <li class="list-group-item list-group-item-action list-group-item-warning">FN (Error Tipo II - Oportunidad): {{ interpretation['False Negatives (FN)'] }}</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-4 section-card">
+            <h2 class="card-title text-center mb-4 text-primary">Predicción Interactiva</h2>
+            <form method="POST" action="{{ url_for('index') }}">
+                <input type="hidden" name="predict_form" value="1">
+                <p class="text-muted text-center">Ingresa los datos para obtener una predicción de riesgo con el modelo entrenado.</p>
+
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label for="MONTO_CREDITO_CU" class="form-label">Monto de Crédito (S/.)</label>
+                        <input type="number" step="0.01" class="form-control" id="MONTO_CREDITO_CU" name="MONTO_CREDITO_CU" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="PLAZOS" class="form-label">Plazos (Meses)</label>
+                        <input type="number" class="form-control" id="PLAZOS" name="PLAZOS" required>
+                    </div>
+                </div>
+                <div class="row mb-4">
+                    <div class="col-md-6">
+                        <label for="TASA" class="form-label">Tasa de Interés (%)</label>
+                        <input type="number" step="0.1" class="form-control" id="TASA" name="TASA" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="TIPO_IFI" class="form-label">Tipo de Financiera</label>
+                        <select class="form-select" id="TIPO_IFI" name="TIPO_IFI" required>
+                            <option value="BANCO">BANCO</option>
+                            <option value="FINANCIERA">FINANCIERA</option>
+                            <option value="CAJA MUNICIPAL">CAJA MUNICIPAL</option>
+                            <option value="OTRO">OTRO</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-success btn-lg">Predecir Riesgo</button>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
